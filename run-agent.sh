@@ -138,6 +138,25 @@ elif printf '%s' "$OUTPUT" | grep -q 'mcp__' && printf '%s' "$OUTPUT" | grep -qi
   CONTENT_ERR="output reports a tool permission problem"
 elif printf '%s' "$OUTPUT" | grep -qiE '(tool|mcp|connector)[^.]{0,80}(connected|available) (in|to) this session|no [A-Za-z/ ]*tools? (is|are) connected'; then
   CONTENT_ERR="output reports missing tools"
+# Expired-credential detection (added 2026-08-22). inbox-digest reported "Ran OK"
+# for ten consecutive days (Aug 12-22) while every run failed on dead Gmail OAuth:
+# it writes prose, so the JSON "error" rule above never applied, it never printed
+# "mcp__", and its wording ("connector hit the same OAuth wall") missed the
+# missing-tools regex. With no recorded failure the circuit breaker had nothing to
+# count, so a ten-day outage was invisible. Two rules, precise before broad:
+#   1. An OAuth consent URL in agent output. An agent that has been handed a
+#      consent screen did not read the account, whatever else it says. No healthy
+#      run has any reason to emit one, so this is effectively false-positive-proof.
+#   2. A credential/authorization term co-occurring with a first-person statement
+#      of inability. Both halves are required: a narrative agent merely *reporting*
+#      on an outage (prospect-scout quoting a broken site, news-digest covering a
+#      breach story) trips neither half alone, which is the same false-positive
+#      trap the JSON gate above exists to avoid.
+elif printf '%s' "$OUTPUT" | grep -qE 'accounts\.google\.com/o/oauth2|oauth2/auth\?response_type='; then
+  CONTENT_ERR="output contains an OAuth consent URL (credential expired)"
+elif printf '%s' "$OUTPUT" | grep -qiE 'oauth|re-?authoriz|reauthoriz|authorization (is |has )?(expired|invalid|required)|credentials? (are |is )?(expired|invalid)|token (is |has )?expired' \
+  && printf '%s' "$OUTPUT" | grep -qiE "(could ?not|couldn'?t|unable to|failed to|cannot|can ?not) (pull|fetch|read|access|retrieve|reach|load|get|open|query|list|search|connect)"; then
+  CONTENT_ERR="output reports an authorization failure"
 fi
 
 # Delivery extras: agent-name header, per-agent mute ("muted": true in agent.json),
