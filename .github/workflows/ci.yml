@@ -64,4 +64,9 @@ jobs:
       - name: ShellCheck
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          shellcheck --severity=warning startup.sh run-agent.sh
+          shellcheck --severity=warning startup.sh run-agent.sh tests/content-error-detection.test.sh
+      # Content-level failure detection: a run can exit 0 with non-empty output and
+      # still have done nothing. inbox-digest logged "Ran OK" for ten days straight
+      # on expired Gmail OAuth because its prose matched none of the rules.
+      - name: Content-error detection
+        run: bash tests/content-error-detection.test.sh
